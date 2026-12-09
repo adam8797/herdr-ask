@@ -21,7 +21,13 @@ const POLL = 5000;        // fallback refresh, and how the pane tells herdr-ask 
 // Motion: drawn at the start values, then switched to the end values one tick
 // later; the native transition does the rest (no timer-driven frames).
 const ENTER_TICK = 40;    // ms before an entering card takes its resting place
-const LEAVE = 220;        // ms a removed card spends fading out before it goes
+// A removed card fades while the space it took closes: its wrapper is pinned
+// to the measured height, then set to 0 a tick later and the height transition
+// runs. It is dropped once that has finished.
+const LEAVE = ENTER_TICK + 280;
+const SHIFT = 24;         // px a card (or the pane's contents) travels sideways: in from the right, out to the right
+const CARD_GAP = 10;      // space above each card (inside its wrapper, so it collapses too)
+const GROUP_GAP = 18;     // space below each agent's group (likewise)
 /** @type {import("gpui-shell").TransitionPolicy} */
 const FADE = { duration: 180, easing: "ease-out" };
 /** @type {import("gpui-shell").TransitionPolicy} */
@@ -38,7 +44,8 @@ export default class Inbox extends View {
     this.closing = false;
     this.fading = false;    // contents fading out just before the pane closes
     this.shown = false;     // contents faded in (after the first load)
-    this.motion = new Map(); // id -> "enter" | "shown" | "leave"
+    this.motion = new Map(); // id -> "enter" | "shown" | "leave" | "collapse"
+    this.heights = new Map(); // element key -> last laid-out height (on_size_change)
     this.leaving = [];       // removed questions still fading out
     this.inbox = null;
     this.store = null;
@@ -112,15 +119,21 @@ export default class Inbox extends View {
   apply(questions, cx) {
     const ids = new Set(questions.map((q) => q.id));
     // Gone from the queue: fade out, then drop the draft and its text states.
-    const gone = this.questions.filter((q) => !ids.has(q.id) && this.motion.get(q.id) !== "leave");
+    const gone = this.questions.filter((q) => !ids.has(q.id) && !this.isLeaving(q.id));
     for (const q of gone) {
       this.motion.set(q.id, "leave");
       this.leaving.push(q);
     }
-    if (gone.length) cx.timer.after(LEAVE, (cx) => {
-      for (const q of gone) this.forget(q.id);
-      cx.notify();
-    });
+    if (gone.length) {
+      cx.timer.after(ENTER_TICK, (cx) => {
+        for (const q of gone) if (this.motion.get(q.id) === "leave") this.motion.set(q.id, "collapse");
+        cx.notify();
+      });
+      cx.timer.after(LEAVE, (cx) => {
+        for (const q of gone) this.forget(q.id);
+        cx.notify();
+      });
+    }
     // Back before it finished leaving: keep it.
     this.leaving = this.leaving.filter((q) => {
       if (!ids.has(q.id)) return true;
@@ -150,8 +163,23 @@ export default class Inbox extends View {
     if (questions.length) this.closing = this.fading = false;
   }
 
+  isLeaving(id) {
+    const m = this.motion.get(id);
+    return m === "leave" || m === "collapse";
+  }
+
+  /** Height for a collapsing wrapper: pinned while leaving, 0 once collapsing. */
+  collapse(el, key, m, extra) {
+    const h = this.heights.get(key);
+    if (h == null) return el;
+    if (m === "leave") return el.h(h + extra);
+    if (m === "collapse") return el.h(0);
+    return el;
+  }
+
   forget(id) {
-    if (this.motion.get(id) !== "leave") return; // came back meanwhile
+    if (!this.isLeaving(id)) return; // came back meanwhile
+    this.heights.delete(`card:${id}`);
     const d = this.drafts.get(id);
     d?.input?.release();
     d?.other?.release();
@@ -267,8 +295,8 @@ export default class Inbox extends View {
     // The app opens the pane; its contents fade and slide in, and fade out before it closes.
     const visible = (this.shown || checking()) && !this.fading;
     const body = v_flex().id("hq-body").relative().flex_1().min_h(0)
-      .opacity(visible ? 1 : 0).top(visible ? 0 : 8)
-      .transition("opacity", FADE).transition("top", SLIDE);
+      .opacity(visible ? 1 : 0).left(visible ? 0 : SHIFT)
+      .transition("opacity", FADE).transition("left", SLIDE);
     const mac = appWindow()?.platform === "macos";
 
     const bar = h_flex().px(14).py(9).gap(10).items_center().border_b_1().border_color(t.border).bg(t.chrome)
@@ -288,7 +316,7 @@ export default class Inbox extends View {
 
     const now = Date.now();
     // Leaving cards stay in place (grouped by when they were asked) while they fade.
-    const list = v_flex().id("hq-list").flex_1().min_h(0).overflow_y_scrollbar().p(14).gap(18)
+    const list = v_flex().id("hq-list").flex_1().min_h(0).overflow_y_scrollbar().px(14).pt(14)
       .children(groupByAgent([...this.questions, ...this.leaving]).map((g) => this.group(g, t, now)));
     return root.child(body.child(bar).child(list)
       .when(Boolean(this.message || this.error), (el) => el.child(
@@ -299,14 +327,23 @@ export default class Inbox extends View {
   group(g, t, now) {
     const status = agents().find((a) => a.address === g.pane)?.status;
     const first = g.questions[0];
-    const leaving = g.questions.every((q) => this.motion.get(q.id) === "leave");
-    return v_flex().id(`hq-group-${g.pane}`).gap(10).opacity(leaving ? 0 : 1).transition("opacity", FADE)
+    const ms = g.questions.map((q) => this.motion.get(q.id));
+    // The whole group goes when its last card does: header and spacing collapse with it.
+    const gm = ms.every((m) => m === "collapse") ? "collapse"
+      : ms.every((m) => m === "leave" || m === "collapse") ? "leave" : "shown";
+    const key = `group:${g.pane}`;
+    const inner = v_flex().id(`hq-group-${g.pane}`).flex_none()
+      .on_size_change((size) => { this.heights.set(key, size.height); })
       .child(h_flex().gap(7).items_center()
         .child(div().w(8).h(8).rounded(4).bg(t[status] ?? t.dim))
         .child(div().font_semibold().child(g.agent))
         .child(div().text_color(t.dim).text_size(12)
           .child(`${g.agent === g.pane ? "" : `${g.pane} · `}${status ? `${status} · ` : ""}asked ${age(first.created_at * 1000, now)}`)))
-      .children(g.questions.map((q) => this.card(q, t)));
+      .children(g.questions.map((q) => this.card(q, t)))
+      .child(div().h(GROUP_GAP));
+    const wrap = v_flex().id(`hq-gw-${g.pane}`).flex_none().overflow_hidden()
+      .opacity(gm === "shown" ? 1 : 0).transition("opacity", FADE).transition("height", SLIDE);
+    return this.collapse(wrap, key, gm, 0).child(inner);
   }
 
   card(q, t) {
@@ -340,14 +377,20 @@ export default class Inbox extends View {
         this.link(`hq-reset-${q.id}`, "Use suggested answer", t, (_e, cx) => { this.reset(q, d); cx.notify(); })));
 
     const m = this.motion.get(q.id) ?? "shown";
-    return v_flex().id(`hq-${q.id}`).relative().gap(10).p(12).rounded(10).border_1()
-      .opacity(m === "shown" ? 1 : 0).top(m === "enter" ? 10 : m === "leave" ? -6 : 0)
-      .transition("opacity", FADE).transition("top", SLIDE)
+    const key = `card:${q.id}`;
+    const card = v_flex().id(`hq-${q.id}`).relative().flex_none().gap(10).p(12).rounded(10).border_1()
+      .on_size_change((size) => { this.heights.set(key, size.height); })
+      .opacity(m === "shown" ? 1 : 0).left(m === "shown" ? 0 : SHIFT)
+      .transition("opacity", FADE).transition("left", SLIDE)
       .border_color(ok && !v.declined ? t.accent : t.border).bg(t.background)
       .child(head)
       .when(Boolean(q.details), (el) => el.child(div().text_size(12).text_color(t.muted).child(q.details)))
       .child(v.declined ? body.opacity(0.45) : body)
       .child(actions);
+    // The wrapper holds the gap above the card and clips both as it closes.
+    const wrap = v_flex().id(`hq-cw-${q.id}`).flex_none().overflow_hidden().transition("height", SLIDE)
+      .child(div().h(CARD_GAP)).child(card);
+    return this.collapse(wrap, key, m, CARD_GAP);
   }
 
   option(q, v, i, o, t) {
