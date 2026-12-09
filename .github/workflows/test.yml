@@ -10,10 +10,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, python: "3.9" }
           - { os: ubuntu-latest, python: "3.13" }
           - { os: macos-latest, python: "3.13" }
-          - { os: windows-latest, python: "3.9" }
+          - { os: windows-latest, python: "3.9" }  # oldest supported; no 3.9 on current Ubuntu runners
           - { os: windows-latest, python: "3.13" }
     runs-on: ${{ matrix.os }}
     env:

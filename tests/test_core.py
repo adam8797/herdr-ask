@@ -230,7 +230,7 @@ def test_install_desktop(core, tmp_path):
     assert p.stdout.startswith("herdr-ask ")
 
 
-@pytest.mark.skipif(os.name == "nt", reason="fakes WSL with shell scripts")
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="WSL is Linux; fakes it with shell scripts")
 def test_install_desktop_from_wsl_targets_the_windows_app(core, tmp_path):
     winhome = tmp_path / "c" / "Users" / "me"
     winhome.mkdir(parents=True)

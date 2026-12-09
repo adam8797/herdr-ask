@@ -44,10 +44,30 @@ def read_until(master, needle: bytes, timeout=5.0) -> bytes:
     raise AssertionError(f"did not see {needle!r}; got {buf[-500:]!r}")
 
 
+def drain(master, seconds: float, proc=None) -> bytes:
+    """Read the screen for a while, like a terminal would. macOS ptys buffer
+    little, so an unread pty blocks the inbox mid-redraw. Stops early if proc exits."""
+    buf = b""
+    end = time.time() + seconds
+    while time.time() < end and not (proc and proc.poll() is not None):
+        r, _, _ = select.select([master], [], [], 0.05)
+        if r:
+            try:
+                buf += os.read(master, 65536)
+            except OSError:
+                break
+    return buf
+
+
+def wait_exit(proc, master, timeout=10):
+    drain(master, timeout, proc)
+    return proc.wait(timeout=1)
+
+
 def send(master, *chunks):
     for c in chunks:
         os.write(master, c.encode() if isinstance(c, str) else c)
-        time.sleep(0.15)
+        drain(master, 0.15)
 
 
 def test_answer_several_in_one_submit_then_pane_closes(world, store):
@@ -64,9 +84,9 @@ def test_answer_several_in_one_submit_then_pane_closes(world, store):
         read_until(master, b"Which database?")
         # Q1 keeps its default. Q2: type a name. Q3: two lines. Q4 (other agent): pick "no".
         send(master, "\t", "billing", "\t", "line one", "\r", "line two", "\t", "2")
-        time.sleep(0.5)
+        drain(master, 0.5)
         send(master, "\x13")  # Ctrl-S
-        proc.wait(timeout=10)
+        wait_exit(proc, master)
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -99,12 +119,13 @@ def test_inbox_stays_while_questions_remain_and_picks_up_new_ones(world, store):
         res = agent_api.ask(store, "w1:p1", {"question": "Second?"}, cfg=DEFAULTS)
         assert res["inbox"] == "running"
         read_until(master, b"Second?")
-        send(master, "ok", "\x13")
+        send(master, "ok")
+        os.write(master, b"\x13")  # Ctrl-S, then read the confirmation ourselves
         read_until(master, b"1 answer to 1 agent")
-        time.sleep(1.5)
+        drain(master, 1.5)
         assert proc.poll() is None  # "Second?" is still open
         send(master, "\x11")  # Ctrl-Q hides the inbox; the question stays open
-        proc.wait(timeout=10)
+        wait_exit(proc, master)
     finally:
         if proc.poll() is None:
             proc.kill()
