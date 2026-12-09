@@ -8,6 +8,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import {
   exec, readTextFile, appHome, props, spaces, panes, agents, run, theme, notify, watchFolder, checking,
+  window as appWindow,
 } from "herdr";
 import {
   initialDraft, choose, chooseOther, isReady, answerFor, isModified, groupByAgent, kindLabel, age,
@@ -17,6 +18,14 @@ import {
 const MOD = "herdr-ask";
 const CLOSE_DELAY = 1200; // ms the "sent" message shows before the pane closes
 const POLL = 5000;        // fallback refresh, and how the pane tells herdr-ask it's alive
+// Motion: drawn at the start values, then switched to the end values one tick
+// later; the native transition does the rest (no timer-driven frames).
+const ENTER_TICK = 40;    // ms before an entering card takes its resting place
+const LEAVE = 220;        // ms a removed card spends fading out before it goes
+/** @type {import("gpui-shell").TransitionPolicy} */
+const FADE = { duration: 180, easing: "ease-out" };
+/** @type {import("gpui-shell").TransitionPolicy} */
+const SLIDE = { duration: 240, easing: "ease-out" };
 
 export default class Inbox extends View {
   init(_props, cx) {
@@ -27,6 +36,10 @@ export default class Inbox extends View {
     this.sending = false;
     this.loaded = false;
     this.closing = false;
+    this.fading = false;    // contents fading out just before the pane closes
+    this.shown = false;     // contents faded in (after the first load)
+    this.motion = new Map(); // id -> "enter" | "shown" | "leave"
+    this.leaving = [];       // removed questions still fading out
     this.inbox = null;
     this.store = null;
     this.argv = null;
@@ -98,15 +111,32 @@ export default class Inbox extends View {
 
   apply(questions, cx) {
     const ids = new Set(questions.map((q) => q.id));
-    for (const [id, d] of this.drafts) {
-      if (!ids.has(id)) {
-        d.input?.release();
-        d.other?.release();
-        this.drafts.delete(id);
-      }
+    // Gone from the queue: fade out, then drop the draft and its text states.
+    const gone = this.questions.filter((q) => !ids.has(q.id) && this.motion.get(q.id) !== "leave");
+    for (const q of gone) {
+      this.motion.set(q.id, "leave");
+      this.leaving.push(q);
     }
+    if (gone.length) cx.timer.after(LEAVE, (cx) => {
+      for (const q of gone) this.forget(q.id);
+      cx.notify();
+    });
+    // Back before it finished leaving: keep it.
+    this.leaving = this.leaving.filter((q) => {
+      if (!ids.has(q.id)) return true;
+      this.motion.set(q.id, "shown");
+      return false;
+    });
     const fresh = questions.filter((q) => !this.drafts.has(q.id));
-    for (const q of fresh) this.drafts.set(q.id, this.makeDraft(q));
+    for (const q of fresh) {
+      this.drafts.set(q.id, this.makeDraft(q));
+      this.motion.set(q.id, "enter");
+    }
+    if (fresh.length || !this.shown) cx.timer.after(ENTER_TICK, (cx) => {
+      for (const q of fresh) if (this.motion.get(q.id) === "enter") this.motion.set(q.id, "shown");
+      this.shown = true;
+      cx.notify();
+    });
     if (fresh.length && this.loaded) {
       const q = fresh[0];
       notify({
@@ -117,7 +147,17 @@ export default class Inbox extends View {
       });
     }
     this.questions = questions;
-    if (questions.length) this.closing = false;
+    if (questions.length) this.closing = this.fading = false;
+  }
+
+  forget(id) {
+    if (this.motion.get(id) !== "leave") return; // came back meanwhile
+    const d = this.drafts.get(id);
+    d?.input?.release();
+    d?.other?.release();
+    this.drafts.delete(id);
+    this.motion.delete(id);
+    this.leaving = this.leaving.filter((q) => q.id !== id);
   }
 
   makeDraft(q) {
@@ -179,12 +219,18 @@ export default class Inbox extends View {
   maybeClose(cx) {
     if (!this.loaded || this.questions.length || this.closing || this.error) return;
     this.closing = true;
+    cx.timer.after(CLOSE_DELAY - FADE.duration, (cx) => {
+      if (!this.closing) return;
+      this.fading = true;
+      cx.notify();
+    });
     cx.timer.after(CLOSE_DELAY, (cx) => {
       cx.spawn(async (cx) => {
         if (!this.closing || this.gone) return;
         const out = await this.cli(["gui", "release", "--space", this.space()]);
         if (!out.released) {
           this.closing = false;
+          this.fading = false;
           await this.refresh(cx);
           return;
         }
@@ -218,35 +264,43 @@ export default class Inbox extends View {
     const n = this.questions.length;
     const root = v_flex().id("herdr-ask").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .size_full().bg(t.surface).text_color(t.foreground).text_size(13);
+    // The app opens the pane; its contents fade and slide in, and fade out before it closes.
+    const visible = (this.shown || checking()) && !this.fading;
+    const body = v_flex().id("hq-body").relative().flex_1().min_h(0)
+      .opacity(visible ? 1 : 0).top(visible ? 0 : 8)
+      .transition("opacity", FADE).transition("top", SLIDE);
+    const mac = appWindow()?.platform === "macos";
 
     const bar = h_flex().px(14).py(9).gap(10).items_center().border_b_1().border_color(t.border).bg(t.chrome)
       // The pane's own title bar already says "Agent questions".
       .child(div().text_color(t.muted).text_size(12).child(n ? `${n} open${ready ? ` · ${ready} ready` : ""}` : ""))
       .child(div().flex_1())
       .when(n > 0, (el) => el
-        .child(div().text_color(t.dim).text_size(11).child("⌘↵"))
+        .child(div().text_color(t.dim).text_size(11).child(mac ? "⌘↵" : "Ctrl+↵"))
         .child(this.button("hq-send", this.sending ? "Sending…" : ready ? `Send ${ready}` : "Send", ready > 0, t,
           (_e, cx) => this.submit(cx))));
 
-    if (!n) {
+    if (!n && !this.leaving.length) {
       const text = this.error ? `herdr-ask: ${this.error}` : this.loaded ? (this.message || "No questions waiting.") : "Loading…";
-      return root.child(bar).child(v_flex().flex_1().items_center().justify_center().p(20)
-        .child(div().text_color(this.error ? t.blocked : t.muted).child(text)));
+      return root.child(body.child(bar).child(v_flex().flex_1().items_center().justify_center().p(20)
+        .child(div().text_color(this.error ? t.blocked : t.muted).child(text))));
     }
 
     const now = Date.now();
+    // Leaving cards stay in place (grouped by when they were asked) while they fade.
     const list = v_flex().id("hq-list").flex_1().min_h(0).overflow_y_scrollbar().p(14).gap(18)
-      .children(groupByAgent(this.questions).map((g) => this.group(g, t, now)));
-    return root.child(bar).child(list)
+      .children(groupByAgent([...this.questions, ...this.leaving]).map((g) => this.group(g, t, now)));
+    return root.child(body.child(bar).child(list)
       .when(Boolean(this.message || this.error), (el) => el.child(
         div().px(14).py(7).border_t_1().border_color(t.border).text_size(12)
-          .text_color(this.error ? t.blocked : t.muted).child(this.error || this.message)));
+          .text_color(this.error ? t.blocked : t.muted).child(this.error || this.message))));
   }
 
   group(g, t, now) {
     const status = agents().find((a) => a.address === g.pane)?.status;
     const first = g.questions[0];
-    return v_flex().gap(10)
+    const leaving = g.questions.every((q) => this.motion.get(q.id) === "leave");
+    return v_flex().id(`hq-group-${g.pane}`).gap(10).opacity(leaving ? 0 : 1).transition("opacity", FADE)
       .child(h_flex().gap(7).items_center()
         .child(div().w(8).h(8).rounded(4).bg(t[status] ?? t.dim))
         .child(div().font_semibold().child(g.agent))
@@ -279,13 +333,16 @@ export default class Inbox extends View {
       body = Textarea.new(d.input).px(10).py(6).rounded(7).border_1().border_color(t.input).bg(t.background);
     }
 
-    const actions = h_flex().gap(14).text_size(11.5)
+    const actions = h_flex().gap(6).text_size(11.5)
       .child(this.link(`hq-decline-${q.id}`, v.declined ? "Answer instead" : "Decline", t,
         (_e, cx) => { v.declined = !v.declined; cx.notify(); }))
       .when(q.default != null && isModified(q, v), (el) => el.child(
         this.link(`hq-reset-${q.id}`, "Use suggested answer", t, (_e, cx) => { this.reset(q, d); cx.notify(); })));
 
-    return v_flex().id(`hq-${q.id}`).gap(10).p(12).rounded(10).border_1()
+    const m = this.motion.get(q.id) ?? "shown";
+    return v_flex().id(`hq-${q.id}`).relative().gap(10).p(12).rounded(10).border_1()
+      .opacity(m === "shown" ? 1 : 0).top(m === "enter" ? 10 : m === "leave" ? -6 : 0)
+      .transition("opacity", FADE).transition("top", SLIDE)
       .border_color(ok && !v.declined ? t.accent : t.border).bg(t.background)
       .child(head)
       .when(Boolean(q.details), (el) => el.child(div().text_size(12).text_color(t.muted).child(q.details)))
@@ -330,8 +387,11 @@ export default class Inbox extends View {
       .hover((s) => s.opacity(0.88)).on_click(onClick).child(text);
   }
 
+  /** A small secondary action under a card: visibly a button, quieter than Send. */
   link(id, text, t, onClick) {
-    return div().id(id).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
+    return h_flex().id(id).h(22).px(8).items_center().rounded(6).border_1().border_color(t.border)
+      .text_color(t.muted).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click(onClick).child(text);
   }
 }
