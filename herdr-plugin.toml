@@ -1,0 +1,41 @@
+id = "herdr-ask"
+name = "herdr-ask: async questions from agents"
+version = "0.1.0"
+description = "Agents queue questions (multiple choice, short answer, open-ended) without blocking; answer them in a pane that appears when needed, and the asking agent is told."
+min_herdr_version = "0.9.0"
+platforms = ["linux", "macos"]
+
+# The inbox pane. herdr-ask opens it automatically when an agent asks a
+# question, and it closes itself once nothing is left to answer.
+[[panes]]
+id = "inbox"
+title = "Agent questions"
+placement = "split"
+command = ["python3", "bin/herdr-ask", "inbox"]
+
+# Re-open the inbox for the current workspace (e.g. after hiding it with Ctrl-Q).
+[[actions]]
+id = "open"
+title = "herdr-ask: open questions pane"
+contexts = ["workspace"]
+command = ["python3", "bin/herdr-ask", "open-inbox"]
+
+# Put a `herdr-ask` command on PATH (~/.local/bin) for agents to call.
+[[actions]]
+id = "install-cli"
+title = "herdr-ask: install the herdr-ask command"
+command = ["python3", "bin/herdr-ask", "install-cli"]
+
+# Deliver answers once a busy agent goes idle.
+[[events]]
+on = "pane.agent_status_changed"
+command = ["python3", "bin/herdr-ask", "hook"]
+
+# Drop questions whose agent pane went away.
+[[events]]
+on = "pane.closed"
+command = ["python3", "bin/herdr-ask", "hook"]
+
+# After a server (re)start: prune stale questions, retry deliveries, re-open inboxes.
+[[startup]]
+command = ["python3", "bin/herdr-ask", "hook"]
