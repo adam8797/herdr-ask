@@ -79,6 +79,14 @@ def find_terminal(address: str) -> tuple[dict | None, dict | None, dict | None]:
     return None, None, None
 
 
+def status_of(terminal: dict) -> str | None:
+    """hc 0.1.23 reports status as {"app", "msg", "state"}; older sources show a bare string."""
+    status = terminal.get("status")
+    if isinstance(status, dict):
+        status = status.get("state")
+    return status if isinstance(status, str) else None
+
+
 def waiter_name(address: str) -> str:
     return ("herdr-ask-" + re.sub(r"[^a-z0-9_.-]", "-", address.lower()))[:32]
 
@@ -117,8 +125,9 @@ class CoreBackend:
                 return t[key].strip()
         r = self._get(address)
         if r.ok and isinstance(r.data, dict):
-            for key in ("name", "template"):
-                v = r.data.get(key)
+            status = r.data.get("status")
+            app = status.get("app") if isinstance(status, dict) else None
+            for v in (r.data.get("name"), r.data.get("template"), app):
                 if isinstance(v, str) and v.strip():
                     return v.strip()
         return address
@@ -129,7 +138,7 @@ class CoreBackend:
             data = r.data if isinstance(r.data, dict) else {}
             if data.get("state") == "finished":
                 return False, None
-            return True, data.get("status")
+            return True, status_of(data)
         if herdr.is_not_found(r):
             return False, None
         return True, "unknown"  # can't tell: try, hc refuses if blocked

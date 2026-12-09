@@ -74,11 +74,13 @@ forces it). Then:
   changes, and closes itself when they're all answered. "Agent questions" in
   the command palette opens it by hand.
 
-Not yet tried against a live desktop app: it is built from herdr-app 0.1.21's
-`api/released/*.d.ts`, `docs/` and the herdr-core sources, and tested with fake
-`hc` and `herdr-app` commands. Spaces on a remote machine aren't supported yet:
-herdr-ask runs, and keeps its queue, on this machine. Please open an issue if
-something doesn't work.
+Tested live on Linux with herdr-app 0.1.21 and herdr-core 0.1.23: the pane
+opens beside the asking agent, answers are delivered with `hc send`, the
+hidden waiter delivers and removes itself, and the pane closes when empty.
+Not yet tried live: Windows, WSL and macOS, and the waiter's `hc wait` on an
+agent that is busy for real (tested with fakes). Spaces on a remote machine
+aren't supported yet: herdr-ask runs, and keeps its queue, on this machine.
+Please open an issue if something doesn't work.
 
 ### Windows
 

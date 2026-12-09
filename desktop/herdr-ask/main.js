@@ -220,8 +220,8 @@ export default class Inbox extends View {
       .size_full().bg(t.surface).text_color(t.foreground).text_size(13);
 
     const bar = h_flex().px(14).py(9).gap(10).items_center().border_b_1().border_color(t.border).bg(t.chrome)
-      .child(div().font_semibold().child("Agent questions"))
-      .child(div().text_color(t.dim).text_size(12).child(n ? `${n} open${ready ? ` · ${ready} ready` : ""}` : ""))
+      // The pane's own title bar already says "Agent questions".
+      .child(div().text_color(t.muted).text_size(12).child(n ? `${n} open${ready ? ` · ${ready} ready` : ""}` : ""))
       .child(div().flex_1())
       .when(n > 0, (el) => el
         .child(div().text_color(t.dim).text_size(11).child("⌘↵"))

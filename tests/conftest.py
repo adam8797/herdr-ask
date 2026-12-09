@@ -42,7 +42,7 @@ class World:
         return [c[3] for c in self.calls("agent", "prompt") if pane is None or c[2] == pane]
 
     def env(self, pane="w1:p1", **extra):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("HERDR")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("HERDR", "HC_"))}
         env.update({
             "HERDR_ASK_HERDR_BIN": FAKE,
             "HERDR_ASK_HOME": str(self.dir / "state"),

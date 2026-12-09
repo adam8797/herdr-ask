@@ -52,7 +52,10 @@ if tool == "hc":
         t = terms.get(argv[1])
         if not t:
             hc_err("not_found", f"no terminal {argv[1]!r}")
-        out({"address": argv[1], "status": t.get("status"), "state": t.get("state", "live"),
+        # hc 0.1.23 shape: status is an object, null when no agent reports.
+        st = t.get("status")
+        status = {"app": t.get("app"), "msg": None, "state": st} if st else None
+        out({"address": argv[1], "status": status, "state": t.get("state", "live"),
              "labels": {"herdr.space": t["space"], "herdr.tab": t["tab"]}, "name": t.get("name")})
     if cmd == "send":
         t = terms.get(argv[1])
