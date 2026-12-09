@@ -26,7 +26,7 @@ Requirements: Herdr 0.9+, Linux or macOS, `python3` 3.9+ on PATH (3.11+ to read
 ## Install
 
 ```sh
-herdr plugin install <owner>/herdr-ask          # or, from a checkout:
+herdr plugin install adam8797/herdr-ask          # or, from a checkout:
 herdr plugin link /path/to/herdr-ask
 
 # Put the `herdr-ask` command on PATH (~/.local/bin) so agents can call it:
@@ -169,3 +169,7 @@ python3 -m pytest          # uses tests/fake_herdr.py in place of herdr
 ```
 
 The tests include driving the real curses UI in a pseudo-terminal.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
