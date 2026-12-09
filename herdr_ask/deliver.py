@@ -5,7 +5,7 @@ import os
 import socket
 import time
 
-from . import backend as backends
+from . import backend as backends, compat
 from .backend import DELIVERABLE  # noqa: F401  (re-exported for hooks)
 from .questions import delivery_message
 from .store import Store, is_open, is_undelivered, ordered
@@ -31,13 +31,7 @@ def inbox_alive(rec: dict | None, now: float | None = None, backend=None) -> boo
     pid = rec.get("pid")
     if not pid or rec.get("host") != socket.gethostname():
         return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    return compat.pid_alive(pid)
 
 
 def ensure_inbox(store: Store, workspace_id: str, target_pane: str | None, cfg: dict) -> str:

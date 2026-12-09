@@ -1,15 +1,19 @@
 """Drive the real curses inbox in a pseudo-terminal."""
 import os
-import pty
 import select
 import subprocess
 import sys
 import time
 
-from conftest import BIN
+import pytest
 
-from herdr_ask import agent_api
-from herdr_ask.config import DEFAULTS
+pty = pytest.importorskip("pty", reason="no pseudo-terminals (Windows)")
+termios = pytest.importorskip("termios", reason="no pseudo-terminals (Windows)")
+
+from conftest import BIN  # noqa: E402
+
+from herdr_ask import agent_api  # noqa: E402
+from herdr_ask.config import DEFAULTS  # noqa: E402
 
 
 def spawn_inbox(world, **extra):

@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 
-from . import PLUGIN_ID
+from . import PLUGIN_ID, compat
 
 
 def herdr_bin() -> str:
@@ -67,7 +67,9 @@ def call(argv: list[str], timeout: float = 15, name: str | None = None) -> Resul
     """Run a CLI that prints JSON; errors may be {"error": {...}} or {"error": "text"}."""
     name = name or os.path.basename(argv[0])
     try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        argv = compat.command(argv[0]) + list(argv[1:])
+        p = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout, stdin=subprocess.DEVNULL)
     except FileNotFoundError:
         return Result(False, 127, error={"code": "not_installed", "message": f"{name} is not on PATH"})
     except subprocess.TimeoutExpired:

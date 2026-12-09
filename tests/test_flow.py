@@ -5,6 +5,8 @@ import sys
 import threading
 import time
 
+import pytest
+
 from conftest import BIN
 
 from herdr_ask import agent_api, deliver, hooks
@@ -39,6 +41,7 @@ def test_ask_returns_immediately_and_opens_inbox_once(world, store):
     assert len(world.calls("plugin", "pane", "open")) == 1
 
 
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="config.toml needs tomllib (3.11+)")
 def test_config_file_changes_placement(world, store):
     with open(os.path.join(world.world["config_dir"], "config.toml"), "w") as f:
         f.write('placement = "popup"\nwidth = "70%"\nfocus = true\nnotify = false\n')
@@ -183,9 +186,18 @@ def test_install_cli_shim_follows_plugin_root(world, tmp_path):
     bindir = tmp_path / "bin"
     world.cli("install-cli", "--dir", str(bindir), pane=None,
               HERDR_PLUGIN_ID="herdr-ask", HERDR_PLUGIN_ROOT=os.path.dirname(os.path.dirname(BIN)))
-    shim = bindir / "herdr-ask"
+    shim = bindir / ("herdr-ask.cmd" if os.name == "nt" else "herdr-ask")
     p = subprocess.run([str(shim), "--version"], env=world.env(), capture_output=True, text=True)
     assert p.stdout.strip().startswith("herdr-ask ")
+
+
+def test_install_cli_windows_shim(world, tmp_path):
+    bindir = tmp_path / "bin"
+    world.cli("install-cli", "--windows", "--dir", str(bindir), pane=None)
+    text = (bindir / "herdr-ask.cmd").read_bytes().decode()
+    assert text.startswith("@echo off\r\n") and "\n" not in text.replace("\r\n", "")
+    assert f'"{sys.executable}" "%HERDR_ASK_ROOT%\\bin\\herdr-ask" %*' in text
+    assert os.path.join(world.env()["HERDR_ASK_HOME"], "plugin-root") in text
 
 
 def test_mcp_server(world, store):

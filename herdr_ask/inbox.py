@@ -727,7 +727,8 @@ def run_inbox() -> int:
         raise SystemExit(0)
 
     signal.signal(signal.SIGTERM, _term)
-    signal.signal(signal.SIGHUP, _term)
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, _term)
     if not claim(store, ws):
         result = "duplicate"
     else:

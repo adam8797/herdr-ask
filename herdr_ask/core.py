@@ -22,7 +22,7 @@ import shutil
 import sys
 import time
 
-from . import herdr
+from . import compat, herdr
 from .backend import DELIVERABLE, Outcome
 
 MOD_NAME = "herdr-ask"
@@ -38,7 +38,9 @@ def hc_bin() -> str:
 
 
 def app_bin() -> str:
-    return os.environ.get("HERDR_ASK_APP_BIN") or shutil.which("herdr-app") or "herdr-app"
+    # Inside WSL the app is the Windows program, reached through WSL's interop.
+    return (os.environ.get("HERDR_ASK_APP_BIN") or shutil.which("herdr-app")
+            or (compat.in_wsl() and shutil.which("herdr-app.exe")) or "herdr-app")
 
 
 def hc(*args: str, timeout: float = 15) -> herdr.Result:

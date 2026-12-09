@@ -1,6 +1,6 @@
 """Shared on-disk state: every question, plus which inbox panes are running.
 
-All writers take an exclusive flock and replace the file atomically, so
+All writers take an exclusive file lock and replace the file atomically, so
 readers (the inbox polls) never see a half-written file.
 
 The store is keyed by the Herdr server's socket path, so questions from
@@ -9,12 +9,13 @@ separate Herdr sessions never mix.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
 import secrets
 import time
+
+from . import compat
 
 STATE_VERSION = 1
 # Delivered/finished questions are kept this long so `herdr-ask show` works.
@@ -66,18 +67,30 @@ class Store:
 
     def read(self) -> dict:
         try:
-            with open(self.path, encoding="utf-8") as f:
-                state = json.load(f)
+            state = self._load()
         except FileNotFoundError:
             return empty_state()
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, UnicodeDecodeError):
             # Never crash on a corrupt file; keep a copy for inspection.
+            # (A file we can't open is not corrupt: that error propagates.)
             with contextlib.suppress(OSError):
                 os.replace(self.path, self.path + ".corrupt")
             return empty_state()
         state.setdefault("questions", {})
         state.setdefault("inboxes", {})
         return state
+
+    def _load(self) -> dict:
+        for attempt in range(50):
+            try:
+                with open(self.path, encoding="utf-8") as f:
+                    return json.load(f)
+            except PermissionError:
+                # Windows: a writer is replacing the file right now. Not corruption.
+                if not compat.WINDOWS or attempt == 49:
+                    raise
+                time.sleep(0.02)
+        raise AssertionError("unreachable")
 
     def mtime(self) -> float:
         try:
@@ -89,7 +102,7 @@ class Store:
         tmp = f"{self.path}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, indent=1, sort_keys=True)
-        os.replace(tmp, self.path)
+        compat.replace(tmp, self.path)
 
     @contextlib.contextmanager
     def transaction(self):
@@ -97,15 +110,15 @@ class Store:
 
         If the body raises, nothing is written.
         """
-        with open(self.lock_path, "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with open(self.lock_path, "a+") as lock:
+            compat.lock(lock)
             try:
                 state = self.read()
                 yield state
                 prune(state)
                 self._write(state)
             finally:
-                fcntl.flock(lock, fcntl.LOCK_UN)
+                compat.unlock(lock)
 
 
 def prune(state: dict, now: float | None = None) -> None:

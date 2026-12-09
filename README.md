@@ -20,7 +20,7 @@ to answer, the pane closes itself.
   it idle (via the `pane.agent_status_changed` event). Agents can also collect
   answers themselves with `herdr-ask answers`.
 
-Requirements: Herdr 0.9+ (or the Herdr desktop app, see below), Linux or macOS, `python3` 3.9+ on PATH (3.11+ to read
+Requirements: Herdr 0.9+ (Linux, macOS) or the Herdr desktop app (also Windows, see below), `python3` 3.9+ on PATH (3.11+ to read
 `config.toml`). No other dependencies.
 
 ## Install
@@ -79,6 +79,32 @@ Not yet tried against a live desktop app: it is built from herdr-app 0.1.21's
 `hc` and `herdr-app` commands. Spaces on a remote machine aren't supported yet:
 herdr-ask runs, and keeps its queue, on this machine. Please open an issue if
 something doesn't work.
+
+### Windows
+
+The desktop app runs on Windows; so does herdr-ask with it (Python 3.9+ from
+python.org or the Store). In PowerShell, from a checkout:
+
+```powershell
+py bin\herdr-ask install-cli       # writes herdr-ask.cmd to %USERPROFILE%\.local\bin
+py bin\herdr-ask install-desktop
+```
+
+Add `%USERPROFILE%\.local\bin` to your user PATH if `install-cli` says it
+isn't there, then open a new terminal. Passing JSON on a Windows command line
+is fragile (PowerShell and cmd.exe both re-quote it), so on Windows give agents
+the MCP server, or have them use `--spec @file.json` / `--spec -` with stdin
+rather than inline `--spec '{...}'`.
+
+With the app's `wsl` setting, agents, `hc` and the mod's commands run inside
+your Linux distribution. Install from there instead: `bin/herdr-ask install-cli`
+and `bin/herdr-ask install-desktop` inside WSL. The latter finds the Windows
+app's folder (`/mnt/c/Users/<you>/.config/herdr-app`) by itself; pass
+`--app-home` if it can't. If the app can't watch herdr-ask's state folder
+inside WSL, the pane still refreshes every 5 seconds.
+
+The terminal version of Herdr doesn't run on Windows, so neither does the
+terminal inbox.
 
 ## Teach your agents to use it
 

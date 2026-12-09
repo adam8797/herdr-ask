@@ -17,10 +17,11 @@ class Core:
         self.dir = tmp_path
         bindir = tmp_path / "bin"
         bindir.mkdir()
-        os.chmod(FAKE, 0o755)
+        # Copies named hc.py / herdr-app.py: the fake acts as the tool it's named after,
+        # and herdr-ask runs .py tools with its own Python (no shebangs on Windows).
         for name in ("hc", "herdr-app"):
-            os.symlink(FAKE, bindir / name)
-        self.hc, self.app = str(bindir / "hc"), str(bindir / "herdr-app")
+            shutil.copy(FAKE, bindir / f"{name}.py")
+        self.hc, self.app = str(bindir / "hc.py"), str(bindir / "herdr-app.py")
         self.state_path = tmp_path / "core.json"
         self.log_path = tmp_path / "core.log"
         self.log_path.write_text("")
@@ -119,6 +120,7 @@ def test_closed_inbox_pane_is_reopened(core):
     assert ask(core, "Two?")["inbox"] == "opened"
 
 
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="config.toml needs tomllib (3.11+)")
 def test_tab_placement_and_app_not_running(core, tmp_path):
     # No herdr on PATH: settings come from $XDG_CONFIG_HOME/herdr-ask/config.toml.
     (tmp_path / "xdg" / "herdr-ask").mkdir(parents=True)
@@ -223,9 +225,26 @@ def test_install_desktop(core, tmp_path):
     mod = home / "mods" / "herdr-ask"
     assert (mod / "main.js").exists() and (mod / "mod.json").exists()
     argv = json.loads((mod / "cli.json").read_text())["argv"]
-    assert argv[1].endswith("bin/herdr-ask") and argv[2:] == ["--backend", "core"]
+    assert argv[1].endswith(os.path.join("bin", "herdr-ask")) and argv[2:] == ["--backend", "core"]
     p = subprocess.run([*argv, "--version"], capture_output=True, text=True)
     assert p.stdout.startswith("herdr-ask ")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="fakes WSL with shell scripts")
+def test_install_desktop_from_wsl_targets_the_windows_app(core, tmp_path):
+    winhome = tmp_path / "c" / "Users" / "me"
+    winhome.mkdir(parents=True)
+    fakes = tmp_path / "wslbin"
+    fakes.mkdir()
+    (fakes / "cmd.exe").write_text("#!/bin/sh\nprintf 'C:\\\\Users\\\\me\\r\\n'\n")
+    (fakes / "wslpath").write_text(f"#!/bin/sh\n[ \"$2\" = 'C:\\Users\\me' ] && echo {winhome}\n")
+    for f in fakes.iterdir():
+        f.chmod(0o755)
+    env = dict(WSL_DISTRO_NAME="Ubuntu", HERDR_APP_HOME="", PATH=f"{fakes}{os.pathsep}{os.environ['PATH']}")
+    p = core.cli("install-desktop", terminal=None, **env)
+    assert "WSL" in p.stdout
+    mod = winhome / ".config" / "herdr-app" / "mods" / "herdr-ask"
+    assert json.loads((mod / "cli.json").read_text())["argv"][0] == sys.executable
 
 
 NODE = shutil.which("node")

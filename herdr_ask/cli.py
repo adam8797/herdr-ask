@@ -6,7 +6,7 @@ import json
 import os
 import sys
 
-from . import __version__, agent_api
+from . import __version__, agent_api, compat
 from .questions import SpecError, human_summary
 from .store import Store, base_dir
 
@@ -165,6 +165,23 @@ exec python3 "$root/bin/herdr-ask" "$@"
 """
 
 
+# Windows: a .cmd file. Paths are fixed at install time; the plugin-root file
+# still says which copy runs, as on Unix.
+SHIM_CMD = """@echo off
+rem Installed by herdr-ask. Runs the herdr-ask copy named in plugin-root.
+setlocal
+set "HERDR_ASK_ROOT="
+if exist "{rootfile}" set /p HERDR_ASK_ROOT=<"{rootfile}"
+if not defined HERDR_ASK_ROOT goto missing
+if not exist "%HERDR_ASK_ROOT%\\bin\\herdr-ask" goto missing
+"{python}" "%HERDR_ASK_ROOT%\\bin\\herdr-ask" %*
+exit /b %ERRORLEVEL%
+:missing
+echo herdr-ask: not found; run "bin\\herdr-ask install-cli" again from your herdr-ask checkout 1>&2
+exit /b 1
+"""
+
+
 CHECKOUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -192,13 +209,21 @@ def cmd_install_cli(args) -> int:
         remember_plugin_root(CHECKOUT)  # run from a checkout (e.g. desktop-only use)
     target_dir = args.dir or os.path.expanduser("~/.local/bin")
     os.makedirs(target_dir, exist_ok=True)
-    target = os.path.join(target_dir, "herdr-ask")
-    with open(target, "w", encoding="utf-8") as f:
-        f.write(SHIM)
-    os.chmod(target, 0o755)
+    if compat.WINDOWS or args.windows:
+        target = os.path.join(target_dir, "herdr-ask.cmd")
+        text = SHIM_CMD.format(rootfile=os.path.join(base_dir(), "plugin-root"), python=sys.executable)
+        with open(target, "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(text)
+    else:
+        target = os.path.join(target_dir, "herdr-ask")
+        with open(target, "w", encoding="utf-8") as f:
+            f.write(SHIM)
+        os.chmod(target, 0o755)
     msg = f"Installed {target}"
-    if target_dir not in os.environ.get("PATH", "").split(os.pathsep):
-        msg += f" ({target_dir} is not on PATH)"
+    norm = os.path.normcase
+    if norm(os.path.normpath(target_dir)) not in {norm(os.path.normpath(p)) for p in os.environ.get("PATH", "").split(os.pathsep) if p}:
+        msg += f" ({target_dir} is not on PATH"
+        msg += ": add it in Settings > System > About > Advanced system settings > Environment Variables)" if compat.WINDOWS else ")"
     print(msg)
     if os.environ.get("HERDR_PLUGIN_ID"):
         herdr.notify("herdr-ask", msg, sound="none")
@@ -244,7 +269,19 @@ def app_home() -> str:
 def cmd_install_desktop(args) -> int:
     import shutil
     src = os.path.join(CHECKOUT, "desktop", "herdr-ask")
-    dest = os.path.join(args.app_home or app_home(), "mods", "herdr-ask")
+    home = args.app_home or os.environ.get("HERDR_APP_HOME")
+    if not home and compat.in_wsl():
+        # The Windows app keeps its mods on the Windows side, and runs mod
+        # commands in WSL: install there, pointing at this (Linux) checkout.
+        win = compat.windows_home_from_wsl()
+        if not win:
+            print("herdr-ask: inside WSL, but the Windows home folder wasn't found; pass "
+                  "--app-home /mnt/c/Users/<you>/.config/herdr-app", file=sys.stderr)
+            return 1
+        home = os.path.join(win, ".config", "herdr-app")
+        print(f"WSL: installing into the Windows app's folder {home}")
+        print("(the app must have \"wsl\" set in settings.json, so the mod's commands run in this distribution)")
+    dest = os.path.join(home or app_home(), "mods", "herdr-ask")
     os.makedirs(dest, exist_ok=True)
     for name in sorted(os.listdir(src)):
         if name.endswith((".js", ".json", ".svg")):
@@ -319,6 +356,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("install-cli", help="put a herdr-ask command in ~/.local/bin")
     s.add_argument("--dir")
+    s.add_argument("--windows", action="store_true", help=argparse.SUPPRESS)  # tests: write the .cmd shim
     s.set_defaults(func=cmd_install_cli)
 
     s = sub.add_parser("install-desktop", help="install the inbox mod into the Herdr desktop app")
@@ -351,6 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    compat.utf8_stdio()
     remember_plugin_root()
     args = build_parser().parse_args(argv)
     if args.backend:

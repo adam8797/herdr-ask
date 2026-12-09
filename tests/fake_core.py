@@ -11,7 +11,7 @@ import json
 import os
 import sys
 
-tool = os.path.basename(sys.argv[0])
+tool = os.path.basename(sys.argv[0]).removesuffix(".py")
 argv = sys.argv[1:]
 STATE = os.environ["FAKE_CORE_STATE"]
 
