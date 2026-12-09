@@ -316,10 +316,11 @@ export default class Inbox extends View {
   }
 
   mark(on, multi, t) {
-    const box = div().mt(2).w(15).h(15).flex_none().items_center().justify_center().border_1()
+    // h_flex, not div: centering only applies to a flex container.
+    const box = h_flex().mt(2).w(16).h(16).flex_none().items_center().justify_center().border_1()
       .border_color(on ? t.accent : t.input).bg(on && multi ? t.accent : t.background);
-    if (multi) return h_flex().child(box.rounded(4).text_size(10).text_color(t.accent_foreground).child(on ? "✓" : ""));
-    return h_flex().child(box.rounded(8).when(on, (el) => el.child(div().w(7).h(7).rounded(4).bg(t.accent))));
+    if (multi) return h_flex().child(box.rounded(4).text_size(12).font_semibold().text_color(t.accent_foreground).child(on ? "✓" : ""));
+    return h_flex().child(box.rounded(8).when(on, (el) => el.child(div().w(8).h(8).rounded(4).bg(t.accent))));
   }
 
   button(id, text, primary, t, onClick) {
