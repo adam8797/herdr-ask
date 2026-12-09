@@ -34,7 +34,10 @@ class Result:
 
     @property
     def error_code(self) -> str:
-        return str(self.error.get("code", "")) if self.error else ""
+        if not self.error:
+            return ""
+        # herdr says "code", herdr-core says "kind".
+        return str(self.error.get("code") or self.error.get("kind") or "")
 
     @property
     def message(self) -> str:
@@ -50,33 +53,44 @@ def _parse(text: str):
     try:
         return json.loads(text)
     except json.JSONDecodeError:
+        # Some tools print a JSON error after other lines.
+        last = text.splitlines()[-1].strip()
+        if last.startswith("{"):
+            try:
+                return json.loads(last)
+            except json.JSONDecodeError:
+                return None
         return None
 
 
-def run(*args: str, timeout: float = 15) -> Result:
+def call(argv: list[str], timeout: float = 15, name: str | None = None) -> Result:
+    """Run a CLI that prints JSON; errors may be {"error": {...}} or {"error": "text"}."""
+    name = name or os.path.basename(argv[0])
     try:
-        p = subprocess.run(
-            [herdr_bin(), *args],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            stdin=subprocess.DEVNULL,
-        )
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
     except FileNotFoundError:
-        return Result(False, 127, error={"code": "herdr_not_found", "message": "herdr is not on PATH"})
+        return Result(False, 127, error={"code": "not_installed", "message": f"{name} is not on PATH"})
     except subprocess.TimeoutExpired:
-        return Result(False, 124, error={"code": "timeout", "message": f"herdr {' '.join(args[:2])} timed out"})
+        return Result(False, 124, error={"code": "timeout", "message": f"{name} {' '.join(argv[1:3])} timed out"})
     data = _parse(p.stdout)
     err = _parse(p.stderr)
     error = {}
     for blob in (err, data):
-        if isinstance(blob, dict) and isinstance(blob.get("error"), dict):
-            error = blob["error"]
+        if isinstance(blob, dict) and blob.get("error"):
+            e = blob["error"]
+            error = e if isinstance(e, dict) else {"code": "failed", "message": str(e)}
             break
     ok = p.returncode == 0 and not error
     if not ok and not error:
         error = {"code": "failed", "message": (p.stderr or p.stdout).strip()[:300]}
     return Result(ok, p.returncode, data, p.stdout, p.stderr, error)
+
+
+def run(*args: str, timeout: float = 15) -> Result:
+    r = call([herdr_bin(), *args], timeout=timeout, name="herdr")
+    if r.code == 127:
+        r.error = {"code": "herdr_not_found", "message": "herdr is not on PATH"}
+    return r
 
 
 def find_key(obj, key, default=None):
@@ -100,7 +114,8 @@ def is_not_found(r: Result) -> bool:
     if r.ok:
         return False
     text = f"{r.error_code} {r.message}".lower()
-    return "not_found" in text or "not found" in text or "no such" in text or "unknown pane" in text
+    return ("not_found" in text or "not found" in text or "no such" in text or "unknown pane" in text
+            or "no terminal" in text or "was removed" in text)
 
 
 # --- queries ----------------------------------------------------------------

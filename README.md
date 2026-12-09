@@ -20,7 +20,7 @@ to answer, the pane closes itself.
   it idle (via the `pane.agent_status_changed` event). Agents can also collect
   answers themselves with `herdr-ask answers`.
 
-Requirements: Herdr 0.9+, Linux or macOS, `python3` 3.9+ on PATH (3.11+ to read
+Requirements: Herdr 0.9+ (or the Herdr desktop app, see below), Linux or macOS, `python3` 3.9+ on PATH (3.11+ to read
 `config.toml`). No other dependencies.
 
 ## Install
@@ -46,6 +46,39 @@ type = "plugin_action"
 command = "herdr-ask.open"
 description = "agent questions"
 ```
+
+## Herdr desktop app
+
+The desktop app runs agents on herdr-core rather than the terminal server, and
+its panes are JavaScript mods. herdr-ask ships one: the same inbox as a native
+pane, with clickable options, text boxes and a Send button (⌘↵).
+
+```sh
+git clone https://github.com/adam8797/herdr-ask && cd herdr-ask
+bin/herdr-ask install-cli        # `herdr-ask` on PATH (~/.local/bin) for agents
+bin/herdr-ask install-desktop    # the mod, into ~/.config/herdr-app/mods/herdr-ask
+herdr-app check ~/.config/herdr-app/mods/herdr-ask
+```
+
+Agents use the same `herdr-ask` command and MCP server. herdr-ask detects the
+desktop app by `HC_TERMINAL_ID` in the agent's environment (`--backend core`
+forces it). Then:
+
+- The question opens the inbox mod in a split beside the asking agent
+  (`placement = "tab"` gives it its own tab), via `herdr-app do`. Focus stays
+  on the agent unless `focus = true`.
+- Answers go to the agent with `hc send`. One that is busy gets them when it
+  stops: a hidden herdr-core terminal (`herdr-ask-<terminal>`) waits with
+  `hc wait` and then delivers.
+- The pane lists the questions of its space, refreshes when the state folder
+  changes, and closes itself when they're all answered. "Agent questions" in
+  the command palette opens it by hand.
+
+Not yet tried against a live desktop app: it is built from herdr-app 0.1.21's
+`api/released/*.d.ts`, `docs/` and the herdr-core sources, and tested with fake
+`hc` and `herdr-app` commands. Spaces on a remote machine aren't supported yet:
+herdr-ask runs, and keeps its queue, on this machine. Please open an issue if
+something doesn't work.
 
 ## Teach your agents to use it
 
@@ -129,7 +162,10 @@ shows questions from every agent in that workspace, grouped by agent.
 
 ## Settings
 
-`config.toml` in the directory printed by `herdr plugin config-dir herdr-ask`:
+`config.toml` in the directory printed by `herdr plugin config-dir herdr-ask`, or
+`~/.config/herdr-ask/config.toml` (the desktop app reads only this one, as
+does anything run without `herdr` on PATH). With the desktop app,
+`placement` is `split` or `tab`:
 
 ```toml
 placement = "split"   # split | tab | overlay | zoomed | popup
@@ -162,13 +198,24 @@ max_delivery_chars = 2000
   questions whose panes are gone are dropped, deliveries are retried and
   inboxes re-opened.
 
+- Desktop app: the mod (`desktop/herdr-ask/`) only draws. It runs
+  `herdr-ask gui list|submit|release` (the command line comes from `cli.json`,
+  written by `install-desktop`), so both versions share one queue and one
+  delivery engine. The pane stamps the inbox record every few seconds; a
+  record that goes stale counts as closed, and the next question re-opens it.
+
 ## Development
 
 ```sh
-python3 -m pytest          # uses tests/fake_herdr.py in place of herdr
+python3 -m pytest          # fakes herdr, hc and herdr-app (tests/fake_*.py)
+node --test tests/js/logic.test.mjs
 ```
 
-The tests include driving the real curses UI in a pseudo-terminal.
+The tests drive the real curses UI in a pseudo-terminal, and run the mod's
+answer logic (`desktop/herdr-ask/logic.js`) against `herdr-ask gui submit`
+when `node` is installed. `main.js` type-checks against herdr-app's
+`api/released/*.d.ts` (`tsc --checkJs`, mapping the `herdr` module to
+`herdr.d.ts`).
 
 ## License
 

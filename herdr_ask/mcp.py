@@ -4,8 +4,8 @@ Register with an agent that runs inside a herdr pane, e.g. for Claude Code:
 
     claude mcp add herdr-ask -- herdr-ask mcp
 
-The server inherits HERDR_PANE_ID from the agent, which is how answers find
-their way back to the right agent.
+The server inherits HERDR_PANE_ID (Herdr) or HC_TERMINAL_ID (herdr-core, the
+desktop app) from the agent, which is how answers find their way back to it.
 """
 from __future__ import annotations
 
@@ -173,9 +173,10 @@ def handle(store, pane: str, msg: dict):
 
 
 def serve() -> int:
+    from . import backend
     from .store import Store
     store = Store()
-    pane = os.environ.get("HERDR_PANE_ID", "")
+    pane = backend.get().caller()
     for line in sys.stdin:
         line = line.strip()
         if not line:

@@ -1,0 +1,12 @@
+{
+  "place": "none",
+  "focusable": true,
+  "palette": [
+    {
+      "title": "Agent questions",
+      "command": "tab.new",
+      "args": { "name": "Agent questions", "mod": "herdr-ask" },
+      "words": "herdr-ask ask answer inbox"
+    }
+  ]
+}

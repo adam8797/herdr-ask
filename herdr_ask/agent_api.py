@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import time
 
-from . import config, deliver, herdr
+from . import config, deliver
 from .questions import answer_record, normalize_spec
 from .store import Store, is_open, is_undelivered, new_id, ordered
 
@@ -19,16 +19,17 @@ class AskError(Exception):
 def ask(store: Store, pane_id: str, spec, mode: str = "notify", open_inbox: bool = True,
         cfg: dict | None = None) -> dict:
     """Queue questions; returns {"ids": [...], "inbox": "..."} immediately."""
+    backend = deliver.backend_for(store)
     if not pane_id:
-        raise AskError("not running inside a herdr pane (HERDR_PANE_ID is unset); pass --pane")
+        raise AskError("not running inside Herdr (neither HERDR_PANE_ID nor HC_TERMINAL_ID is set); pass --pane")
     if mode not in ("notify", "poll", "wait"):
         raise AskError("mode must be notify, poll or wait")
     questions = normalize_spec(spec)
     cfg = cfg or config.load()
-    workspace = herdr.workspace_of(pane_id)
+    workspace = backend.workspace_of(pane_id)
     if not workspace:
         raise AskError(f"could not tell which workspace pane {pane_id} is in")
-    agent = herdr.agent_label(pane_id)
+    agent = backend.agent_label(pane_id)
     now = time.time()
     batch = "b_" + str(int(now * 1000))
     ids = []
@@ -56,7 +57,7 @@ def ask(store: Store, pane_id: str, spec, mode: str = "notify", open_inbox: bool
     if cfg.get("notify"):
         first = questions[0]["question"]
         more = f" (+{len(questions) - 1} more)" if len(questions) > 1 else ""
-        herdr.notify(f"{agent} has a question", first + more)
+        backend.notify(f"{agent} has a question", first + more)
     return {"ids": ids, "workspace": workspace, "inbox": inbox}
 
 

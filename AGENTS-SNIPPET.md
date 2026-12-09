@@ -1,6 +1,6 @@
 ## Asking the user questions (herdr-ask)
 
-You run inside Herdr. When you need a decision or information from the user,
+You run inside Herdr (the terminal app or the desktop app). When you need a decision or information from the user,
 queue it with `herdr-ask` instead of stopping, then keep working on anything
 that doesn't depend on the answer.
 

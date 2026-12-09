@@ -11,7 +11,7 @@ from .questions import SpecError, human_summary
 from .store import Store, base_dir
 
 AGENT_HINT = (
-    "The user will answer in the herdr 'Agent questions' pane whenever they get to it. "
+    "The user will answer in the 'Agent questions' pane whenever they get to it. "
     "Don't wait: carry on with work that doesn't depend on the answer. "
     "The answers will arrive as a new message starting with \"[herdr-ask]\" "
     "(or run `herdr-ask answers` to check)."
@@ -20,7 +20,8 @@ POLL_HINT = "Run `herdr-ask answers` later to collect the answers."
 
 
 def _pane(args) -> str:
-    return args.pane or os.environ.get("HERDR_PANE_ID", "")
+    from . import backend
+    return args.pane or backend.get().caller()
 
 
 def _emit(args, data, text: str) -> None:
@@ -164,10 +165,14 @@ exec python3 "$root/bin/herdr-ask" "$@"
 """
 
 
-def remember_plugin_root() -> None:
+CHECKOUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def remember_plugin_root(root: str | None = None) -> None:
     """Record where the plugin lives so the PATH shim survives updates."""
-    root = os.environ.get("HERDR_PLUGIN_ROOT")
-    if not root or os.environ.get("HERDR_PLUGIN_ID") != "herdr-ask":
+    if root is None and os.environ.get("HERDR_PLUGIN_ID") == "herdr-ask":
+        root = os.environ.get("HERDR_PLUGIN_ROOT")
+    if not root:
         return
     path = os.path.join(base_dir(), "plugin-root")
     try:
@@ -183,6 +188,8 @@ def remember_plugin_root() -> None:
 
 def cmd_install_cli(args) -> int:
     from . import herdr
+    if os.environ.get("HERDR_PLUGIN_ID") != "herdr-ask":
+        remember_plugin_root(CHECKOUT)  # run from a checkout (e.g. desktop-only use)
     target_dir = args.dir or os.path.expanduser("~/.local/bin")
     os.makedirs(target_dir, exist_ok=True)
     target = os.path.join(target_dir, "herdr-ask")
@@ -198,10 +205,64 @@ def cmd_install_cli(args) -> int:
     return 0
 
 
+def _json_arg(value: str):
+    if value == "-":
+        value = sys.stdin.read()
+    return json.loads(value)
+
+
+def cmd_gui(args) -> int:
+    from . import config, deliver, gui
+    store = Store()
+    try:
+        if args.gui_cmd == "list":
+            out = gui.listing(store, args.space)
+        elif args.gui_cmd == "submit":
+            out = gui.submit(store, args.space, _json_arg(args.answers), config.load())
+        elif args.gui_cmd == "release":
+            out = gui.release(store, args.space)
+        else:  # open
+            out = {"inbox": deliver.ensure_inbox(store, args.space, args.target, config.load())}
+    except (gui.AnswerError, json.JSONDecodeError) as e:
+        out = {"error": str(e)}
+    print(json.dumps(out, ensure_ascii=False))
+    return 1 if "error" in out else 0
+
+
+def cmd_core_wait(args) -> int:
+    from . import config
+    from .core import wait_and_deliver
+    print(wait_and_deliver(Store(args.store, "core"), args.pane, config.load()))
+    return 0
+
+
+def app_home() -> str:
+    return os.environ.get("HERDR_APP_HOME") or os.path.join(
+        os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "herdr-app")
+
+
+def cmd_install_desktop(args) -> int:
+    import shutil
+    src = os.path.join(CHECKOUT, "desktop", "herdr-ask")
+    dest = os.path.join(args.app_home or app_home(), "mods", "herdr-ask")
+    os.makedirs(dest, exist_ok=True)
+    for name in sorted(os.listdir(src)):
+        if name.endswith((".js", ".json", ".svg")):
+            shutil.copyfile(os.path.join(src, name), os.path.join(dest, name))
+    # How the mod runs this program, whatever PATH the app has.
+    with open(os.path.join(dest, "cli.json"), "w", encoding="utf-8") as f:
+        json.dump({"argv": [sys.executable, os.path.join(CHECKOUT, "bin", "herdr-ask"), "--backend", "core"]}, f)
+    print(f"Installed the desktop inbox mod in {dest}")
+    print(f"Check it with: herdr-app check {dest}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="herdr-ask", description="Ask the user questions asynchronously from a herdr pane.")
     p.add_argument("--version", action="version", version=f"herdr-ask {__version__}")
-    sub = p.add_subparsers(dest="cmd", required=True)
+    p.add_argument("--backend", choices=["tui", "core"],
+                   help="tui: Herdr in a terminal; core: herdr-core / the Herdr desktop app (default: detected)")
+    sub = p.add_subparsers(dest="cmd", required=True, metavar="<command>")
 
     def common(sp, pane=True):
         sp.add_argument("--format", choices=["text", "json"], default="text", help="output format")
@@ -260,11 +321,31 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dir")
     s.set_defaults(func=cmd_install_cli)
 
+    s = sub.add_parser("install-desktop", help="install the inbox mod into the Herdr desktop app")
+    s.add_argument("--app-home", help="the app's folder (default: $HERDR_APP_HOME or ~/.config/herdr-app)")
+    s.set_defaults(func=cmd_install_desktop)
+
+    g = sub.add_parser("gui")
+    gsub = g.add_subparsers(dest="gui_cmd", required=True)
+    for name in ("list", "submit", "release", "open"):
+        gs = gsub.add_parser(name)
+        gs.add_argument("--space", required=True)
+        if name == "submit":
+            gs.add_argument("--answers", required=True, help='JSON [{"id", "status", "answer"}] or "-"')
+        if name == "open":
+            gs.add_argument("--target", help="open beside this terminal")
+    g.set_defaults(func=cmd_gui)
+
+    s = sub.add_parser("core-wait")
+    s.add_argument("--pane", required=True)
+    s.add_argument("--store", required=True)
+    s.set_defaults(func=cmd_core_wait)
+
     s = sub.add_parser("mcp", help="run as an MCP server (stdio)")
     s.set_defaults(func=cmd_mcp)
 
     for name, fn in (("inbox", cmd_inbox), ("open-inbox", cmd_open_inbox), ("hook", cmd_hook)):
-        s = sub.add_parser(name, help=argparse.SUPPRESS)
+        s = sub.add_parser(name)
         s.set_defaults(func=fn)
     return p
 
@@ -272,6 +353,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     remember_plugin_root()
     args = build_parser().parse_args(argv)
+    if args.backend:
+        os.environ["HERDR_ASK_BACKEND"] = args.backend
     try:
         return args.func(args) or 0
     except (SpecError, agent_api.AskError) as e:

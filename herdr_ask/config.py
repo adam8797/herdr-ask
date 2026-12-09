@@ -41,6 +41,10 @@ def load(config_dir: str | None = None) -> dict:
             config_dir = find_dir()
         if config_dir:
             path = os.path.join(config_dir, "config.toml")
+        if not path or not os.path.exists(path):
+            # Desktop app, or no herdr on PATH: the XDG config folder.
+            xdg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+            path = os.path.join(xdg, "herdr-ask", "config.toml")
     if not path or not os.path.exists(path):
         return cfg
     try:

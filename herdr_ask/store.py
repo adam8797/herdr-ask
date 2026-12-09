@@ -56,8 +56,10 @@ def new_id(existing) -> str:
 
 
 class Store:
-    def __init__(self, directory: str | None = None):
-        self.dir = directory or os.path.join(base_dir(), server_key())
+    def __init__(self, directory: str | None = None, backend: str | None = None):
+        from . import backend as backends
+        self.backend = backend or backends.detect()
+        self.dir = directory or os.path.join(base_dir(), backends.get(self.backend).store_key())
         os.makedirs(self.dir, mode=0o700, exist_ok=True)
         self.path = os.path.join(self.dir, "state.json")
         self.lock_path = os.path.join(self.dir, ".lock")
