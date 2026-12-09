@@ -294,6 +294,20 @@ def cmd_install_desktop(args) -> int:
     return 0
 
 
+def cmd_install(args) -> int:
+    """install-cli, plus install-desktop when the desktop app is here."""
+    import shutil
+    rc = cmd_install_cli(args)
+    if rc:
+        return rc
+    has_app = (args.app_home or os.environ.get("HERDR_APP_HOME") or shutil.which("herdr-app")
+               or (compat.in_wsl() and shutil.which("herdr-app.exe")) or os.path.isdir(app_home()))
+    if not has_app:
+        print("No Herdr desktop app found; skipped the desktop pane (run install-desktop later if you add it).")
+        return 0
+    return cmd_install_desktop(args)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="herdr-ask", description="Ask the user questions asynchronously from a herdr pane.")
     p.add_argument("--version", action="version", version=f"herdr-ask {__version__}")
@@ -353,6 +367,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--all", action="store_true")
     common(s)
     s.set_defaults(func=cmd_cancel)
+
+    s = sub.add_parser("install", help="install-cli, plus install-desktop if the desktop app is installed")
+    s.add_argument("--dir", help="where the command goes (default: ~/.local/bin)")
+    s.add_argument("--app-home", help="the desktop app's folder (default: $HERDR_APP_HOME or ~/.config/herdr-app)")
+    s.add_argument("--windows", action="store_true", help=argparse.SUPPRESS)
+    s.set_defaults(func=cmd_install)
 
     s = sub.add_parser("install-cli", help="put a herdr-ask command in ~/.local/bin")
     s.add_argument("--dir")

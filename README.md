@@ -55,8 +55,8 @@ pane, with clickable options, text boxes and a Send button (⌘↵).
 
 ```sh
 git clone https://github.com/adam8797/herdr-ask && cd herdr-ask
-bin/herdr-ask install-cli        # `herdr-ask` on PATH (~/.local/bin) for agents
-bin/herdr-ask install-desktop    # the mod, into ~/.config/herdr-app/mods/herdr-ask
+bin/herdr-ask install    # `herdr-ask` on PATH (~/.local/bin) for agents, and
+                         # the mod, into ~/.config/herdr-app/mods/herdr-ask
 herdr-app check ~/.config/herdr-app/mods/herdr-ask
 ```
 
@@ -88,19 +88,18 @@ The desktop app runs on Windows; so does herdr-ask with it (Python 3.9+ from
 python.org or the Store). In PowerShell, from a checkout:
 
 ```powershell
-py bin\herdr-ask install-cli       # writes herdr-ask.cmd to %USERPROFILE%\.local\bin
-py bin\herdr-ask install-desktop
+py bin\herdr-ask install   # herdr-ask.cmd in %USERPROFILE%\.local\bin, and the mod
 ```
 
-Add `%USERPROFILE%\.local\bin` to your user PATH if `install-cli` says it
+Add `%USERPROFILE%\.local\bin` to your user PATH if `install` says it
 isn't there, then open a new terminal. Passing JSON on a Windows command line
 is fragile (PowerShell and cmd.exe both re-quote it), so on Windows give agents
 the MCP server, or have them use `--spec @file.json` / `--spec -` with stdin
 rather than inline `--spec '{...}'`.
 
 With the app's `wsl` setting, agents, `hc` and the mod's commands run inside
-your Linux distribution. Install from there instead: `bin/herdr-ask install-cli`
-and `bin/herdr-ask install-desktop` inside WSL. The latter finds the Windows
+your Linux distribution. Install from there instead: `bin/herdr-ask install` inside
+WSL. It finds the Windows
 app's folder (`/mnt/c/Users/<you>/.config/herdr-app`) by itself; pass
 `--app-home` if it can't. If the app can't watch herdr-ask's state folder
 inside WSL, the pane still refreshes every 5 seconds.

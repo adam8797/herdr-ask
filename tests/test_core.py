@@ -280,3 +280,11 @@ def test_mod_answers_are_accepted_by_gui_submit(core):
     qs = core.state()["questions"]
     assert [qs[i].get("answer") for i in ids] == ["SQLite", ["b", "mine"], "billing svc", None]
     assert qs[ids[3]]["status"] == "dismissed"
+
+
+def test_install_does_cli_and_desktop(core, tmp_path):
+    home, bindir = tmp_path / "app", tmp_path / "bin2"
+    p = core.cli("install", "--dir", str(bindir), "--app-home", str(home), terminal=None)
+    assert (bindir / ("herdr-ask.cmd" if os.name == "nt" else "herdr-ask")).exists()
+    assert (home / "mods" / "herdr-ask" / "cli.json").exists()
+    assert "Installed the desktop inbox mod" in p.stdout
