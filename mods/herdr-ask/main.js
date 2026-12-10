@@ -357,9 +357,9 @@ export default class Inbox extends View {
     const inner = v_flex().id(`hq-group-${g.pane}`).flex_none()
       .on_size_change((size) => { this.heights.set(key, size.height); })
       .child(h_flex().gap(7).items_center()
-        .child(div().w(8).h(8).rounded(4).bg(t[status] ?? t.dim))
-        .child(div().font_semibold().child(g.agent))
-        .child(div().text_color(t.dim).text_size(12)
+        .child(div().flex_none().w(8).h(8).rounded(4).bg(t[status] ?? t.dim))
+        .child(div().flex_none().font_semibold().child(g.agent))
+        .child(div().flex_1().min_w(0).text_color(t.dim).text_size(12)
           .child(`${g.agent === g.pane ? "" : `${g.pane} · `}${status ? `${status} · ` : ""}asked ${age(first.created_at * 1000, now)}`)))
       .children(g.questions.map((q) => this.card(q, t)))
       .child(div().h(GROUP_GAP));
@@ -373,14 +373,16 @@ export default class Inbox extends View {
     const v = d.values;
     const ok = isReady(q, v);
     const state = v.declined ? ["declined", t.blocked] : ok ? ["✓ ready", t.done] : null;
+    // min_w(0) on every flex_1 column in a row: without it the column is as wide
+    // as its unwrapped text, so long questions and labels run off the card.
     const head = h_flex().gap(8).items_start()
-      .child(v_flex().flex_1().gap(3)
+      .child(v_flex().flex_1().min_w(0).gap(3)
         .child(h_flex().gap(6).items_center()
           .when(Boolean(q.header), (el) => el.child(div().px(6).rounded(4).bg(t.raised).text_size(11)
             .text_color(t.muted).child(q.header)))
           .child(div().text_size(11).text_color(t.dim).child(kindLabel(q))))
         .child(div().font_semibold().text_size(13.5).child(q.question)))
-      .when(Boolean(state), (el) => el.child(div().text_size(11.5).text_color(state[1]).child(state[0])));
+      .when(Boolean(state), (el) => el.child(div().flex_none().text_size(11.5).text_color(state[1]).child(state[0])));
 
     let body;
     if (q.type === "choice") {
@@ -421,7 +423,7 @@ export default class Inbox extends View {
       .when(sel, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => { choose(q, v, i); cx.notify(); })
       .child(this.mark(sel, q.multi, t))
-      .child(v_flex().flex_1().gap(1)
+      .child(v_flex().flex_1().min_w(0).gap(1)
         .child(div().when(sel, (el) => el.font_medium()).child(o.label))
         .when(Boolean(o.description), (el) => el.child(div().text_size(12).text_color(t.dim).child(o.description))));
   }
@@ -433,7 +435,7 @@ export default class Inbox extends View {
         .on_click((_e, cx) => { chooseOther(q, v); if (v.otherSelected) d.other.focus(); cx.notify(); })
         .child(this.mark(v.otherSelected, q.multi, t))
         .child(div().text_color(t.muted).child("Other")))
-      .child(Input.new(d.other).flex_1().h(30).px(8).rounded(6).border_1()
+      .child(Input.new(d.other).flex_1().min_w(0).h(30).px(8).rounded(6).border_1()
         .border_color(v.otherSelected ? t.accent : t.input).bg(t.surface));
   }
 

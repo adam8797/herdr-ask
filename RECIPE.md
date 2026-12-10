@@ -142,6 +142,9 @@ With nothing open the list is replaced by a centered "No questions waiting." in
   not when it disappears from the list, or the leaving card draws a dead field.
 - Keep the draft object per question and mutate it in place: the text fields'
   `change` handlers hold it. "Use suggested answer" must `Object.assign` into it.
+- Every `flex_1` column inside a row needs `min_w(0)` (the question beside its
+  "✓ ready" badge, an option's label and description beside its indicator). Without
+  it the column is as wide as its unwrapped text and long questions run off the card.
 - `items_center`/`justify_center` do nothing on a plain `div`: the radio dot ends up in
   the top-left corner. Use `h_flex` for the indicator box.
 - `.transition` only animates later changes. Draw new cards at opacity 0 and +24px,
