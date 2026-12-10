@@ -71,8 +71,11 @@ forces it). Then:
   stops: a hidden herdr-core terminal (`herdr-ask-<terminal>`) waits with
   `hc wait` and then delivers.
 - The pane lists the questions of its space, refreshes when the state folder
-  changes, and closes itself when they're all answered. "Agent questions" in
-  the command palette opens it by hand.
+  changes, and closes itself when they're all answered, unless it is
+  pinned (the Pin button in its top bar).
+- To open it with nothing to answer: "Agent questions" in the command
+  palette, or `herdr-ask open` in a terminal of that space. A pane opened by
+  hand starts pinned, and new questions go to it.
 
 Tested live on Linux with herdr-app 0.1.21 and herdr-core 0.1.23: the pane
 opens beside the asking agent, answers are delivered with `hc send`, the

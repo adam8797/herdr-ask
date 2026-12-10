@@ -4,7 +4,7 @@
 //
 // The queue lives in herdr-ask (Python), shared with the terminal version.
 // This mod only draws it and calls `herdr-ask gui list|submit|release`.
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import {
   exec, readTextFile, appHome, props, spaces, panes, agents, run, theme, notify, watchFolder, checking,
@@ -51,9 +51,15 @@ export default class Inbox extends View {
     this.store = null;
     this.argv = null;
     this.handle = cx.focus_handle();
+    // herdr-ask passes the space when it opens the pane; one opened by hand
+    // (command palette) belongs to the space that was active then.
+    this.spaceId = props()?.space ?? spaces().find((s) => s.active)?.id ?? null;
+    this.byHand = !props()?.space;
     if (checking()) return; // `herdr-app check`: render the empty state only
     cx.spawn(async (cx) => {
       this.argv = cliArgv(await readTextFile(`${appHome()}/mods/${MOD}/cli.json`).catch(() => null));
+      // Opened by hand: register, pinned, so it stays and new questions come here.
+      if (this.byHand && this.space()) await this.cli(["gui", "adopt", "--space", this.space()]);
       await this.refresh(cx);
       // Re-read whenever herdr-ask's state folder changes.
       while (this.store && !this.gone) {
@@ -76,7 +82,22 @@ export default class Inbox extends View {
   }
 
   space() {
-    return props()?.space ?? spaces().find((s) => s.active)?.id ?? null;
+    return this.spaceId;
+  }
+
+  get pinned() {
+    return Boolean(this.inbox?.pinned);
+  }
+
+  togglePin(cx) {
+    const on = !this.pinned;
+    this.inbox = { ...this.inbox, pinned: on }; // show it now; the store follows
+    if (on) this.closing = this.fading = false;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      await this.cli(["gui", "pin", "--space", this.space(), ...(on ? [] : ["--off"])]);
+      await this.refresh(cx);
+    });
   }
 
   async cli(args) {
@@ -245,7 +266,7 @@ export default class Inbox extends View {
   }
 
   maybeClose(cx) {
-    if (!this.loaded || this.questions.length || this.closing || this.error) return;
+    if (!this.loaded || this.questions.length || this.closing || this.error || this.pinned) return;
     this.closing = true;
     cx.timer.after(CLOSE_DELAY - FADE.duration, (cx) => {
       if (!this.closing) return;
@@ -303,6 +324,7 @@ export default class Inbox extends View {
       // The pane's own title bar already says "Agent questions".
       .child(div().text_color(t.muted).text_size(12).child(n ? `${n} open${ready ? ` · ${ready} ready` : ""}` : ""))
       .child(div().flex_1())
+      .child(this.pinButton(t))
       .when(n > 0, (el) => el
         .child(div().text_color(t.dim).text_size(11).child(mac ? "⌘↵" : "Ctrl+↵"))
         .child(this.button("hq-send", this.sending ? "Sending…" : ready ? `Send ${ready}` : "Send", ready > 0, t,
@@ -428,6 +450,18 @@ export default class Inbox extends View {
       .border_color(primary ? t.solid : t.input).bg(primary ? t.solid : t.raised)
       .text_color(primary ? t.solid_foreground : t.muted).text_size(12.5).font_medium().cursor_pointer()
       .hover((s) => s.opacity(0.88)).on_click(onClick).child(text);
+  }
+
+  /** Pinned: the pane stays open with nothing to answer. */
+  pinButton(t) {
+    const on = this.pinned;
+    return h_flex().id("hq-pin").h(24).px(9).gap(5).items_center().rounded(7).border_1()
+      .border_color(on ? t.accent : t.border).bg(on ? t.selected : t.surface)
+      .text_size(12).text_color(on ? t.foreground : t.muted).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => this.togglePin(cx))
+      .child(svg(`mods/${MOD}/pin.svg`).size(13).flex_none().text_color(on ? t.accent : t.muted))
+      .child(on ? "Pinned" : "Pin");
   }
 
   /** A small secondary action under a card: visibly a button, quieter than Send. */

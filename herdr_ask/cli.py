@@ -246,12 +246,36 @@ def cmd_gui(args) -> int:
             out = gui.submit(store, args.space, _json_arg(args.answers), config.load())
         elif args.gui_cmd == "release":
             out = gui.release(store, args.space)
+        elif args.gui_cmd == "pin":
+            out = gui.pin(store, args.space, not args.off)
+        elif args.gui_cmd == "adopt":
+            out = gui.adopt(store, args.space)
         else:  # open
             out = {"inbox": deliver.ensure_inbox(store, args.space, args.target, config.load())}
     except (gui.AnswerError, json.JSONDecodeError) as e:
         out = {"error": str(e)}
     print(json.dumps(out, ensure_ascii=False))
     return 1 if "error" in out else 0
+
+
+def cmd_open(args) -> int:
+    """Open the questions pane for this agent's space, even with nothing to answer."""
+    from . import backend, config, deliver, gui
+    store = Store()
+    b = deliver.backend_for(store)
+    pane = backend.get().caller()
+    space = b.workspace_of(pane) if pane else None
+    if not space:
+        print("herdr-ask open: run it in a terminal inside Herdr", file=sys.stderr)
+        return 1
+    res = deliver.ensure_inbox(store, space, pane, config.load())
+    if res not in ("opened", "running"):
+        print(f"herdr-ask: {res}", file=sys.stderr)
+        return 1
+    if store.backend == "core":  # the desktop pane can be pinned; keep it open while empty
+        gui.pin(store, space, True)
+    print(f"Questions pane {res}" + (" (pinned)" if store.backend == "core" else ""))
+    return 0
 
 
 def cmd_core_wait(args) -> int:
@@ -368,6 +392,9 @@ def build_parser() -> argparse.ArgumentParser:
     common(s)
     s.set_defaults(func=cmd_cancel)
 
+    s = sub.add_parser("open", help="open the questions pane now (desktop app: pinned open)")
+    s.set_defaults(func=cmd_open)
+
     s = sub.add_parser("install", help="install-cli, plus install-desktop if the desktop app is installed")
     s.add_argument("--dir", help="where the command goes (default: ~/.local/bin)")
     s.add_argument("--app-home", help="the desktop app's folder (default: $HERDR_APP_HOME or ~/.config/herdr-app)")
@@ -385,13 +412,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     g = sub.add_parser("gui")
     gsub = g.add_subparsers(dest="gui_cmd", required=True)
-    for name in ("list", "submit", "release", "open"):
+    for name in ("list", "submit", "release", "open", "pin", "adopt"):
         gs = gsub.add_parser(name)
         gs.add_argument("--space", required=True)
         if name == "submit":
             gs.add_argument("--answers", required=True, help='JSON [{"id", "status", "answer"}] or "-"')
         if name == "open":
             gs.add_argument("--target", help="open beside this terminal")
+        if name == "pin":
+            gs.add_argument("--off", action="store_true", help="unpin")
     g.set_defaults(func=cmd_gui)
 
     s = sub.add_parser("core-wait")

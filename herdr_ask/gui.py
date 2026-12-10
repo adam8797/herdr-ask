@@ -88,11 +88,42 @@ def submit(store: Store, space: str, answers: list, cfg: dict) -> dict:
     }
 
 
+def _hand_record(pinned: bool) -> dict:
+    """A pane herdr-ask didn't open (command palette): known only by its polling."""
+    now = time.time()
+    return {"kind": "mod", "pane": None, "tab": None, "state": "open", "since": now, "seen": now, "pinned": pinned}
+
+
+def pin(store: Store, space: str, on: bool) -> dict:
+    """Keep the space's pane open when empty (or stop keeping it)."""
+    with store.transaction() as st:
+        rec = st["inboxes"].get(space)
+        if rec is None:
+            rec = st["inboxes"][space] = _hand_record(on)
+        rec["pinned"] = on
+        return {"pinned": on}
+
+
+def adopt(store: Store, space: str) -> dict:
+    """A pane opened by hand registers itself, pinned, so questions go to it
+    (instead of opening another) and it doesn't close for being empty."""
+    from .deliver import backend_for, inbox_alive
+    backend = backend_for(store)
+    with store.transaction() as st:
+        rec = st["inboxes"].get(space)
+        if rec and inbox_alive(rec, backend=backend):
+            return {"adopted": False, "inbox": rec}  # herdr-ask's own pane is up too
+        rec = st["inboxes"][space] = _hand_record(True)
+        return {"adopted": True, "inbox": rec}
+
+
 def release(store: Store, space: str) -> dict:
     """Forget the space's inbox if nothing is left, atomically with new asks."""
     with store.transaction() as st:
         pending = pending_in_workspace(st, space)
         if pending:
             return {"released": False, "pending": len(pending)}
+        if (st["inboxes"].get(space) or {}).get("pinned"):
+            return {"released": False, "pinned": True}
         rec = st["inboxes"].pop(space, None) or {}
         return {"released": True, "pane": rec.get("pane"), "tab": rec.get("tab")}

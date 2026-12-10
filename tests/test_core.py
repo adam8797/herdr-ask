@@ -288,3 +288,32 @@ def test_install_does_cli_and_desktop(core, tmp_path):
     assert (bindir / ("herdr-ask.cmd" if os.name == "nt" else "herdr-ask")).exists()
     assert (home / "mods" / "herdr-ask" / "cli.json").exists()
     assert "Installed the desktop inbox mod" in p.stdout
+
+
+def test_pinned_pane_is_not_released_when_empty(core):
+    a = ask(core, "Q?")["ids"][0]
+    assert core.gui("pin", "--space", "s1") == {"pinned": True}
+    core.gui("submit", "--space", "s1", "--answers", json.dumps([{"id": a, "status": "dismissed"}]))
+    assert core.gui("release", "--space", "s1") == {"released": False, "pinned": True}
+    assert core.gui("pin", "--space", "s1", "--off") == {"pinned": False}
+    assert core.gui("release", "--space", "s1")["released"] is True
+
+
+def test_pane_opened_by_hand_is_adopted_pinned_and_reused(core):
+    out = core.gui("adopt", "--space", "s1")
+    assert out["adopted"] is True and out["inbox"]["pinned"] is True and out["inbox"]["pane"] is None
+    assert core.gui("list", "--space", "s1")["inbox"]["pinned"] is True
+    # A question now goes to that pane instead of opening another.
+    assert ask(core, "Q?")["inbox"] == "running"
+    assert core.calls("herdr-app", "do", "pane.split") == []
+    # Adopting again while it is showing changes nothing.
+    assert core.gui("adopt", "--space", "s1")["adopted"] is False
+
+
+def test_open_command_opens_pinned_pane(core):
+    p = core.cli("open")
+    assert "opened (pinned)" in p.stdout
+    assert core.calls("herdr-app", "do", "pane.split")
+    rec = core.state()["inboxes"]["s1"]
+    assert rec["pinned"] is True and rec["pane"] == "p90"
+    assert "running" in core.cli("open").stdout
