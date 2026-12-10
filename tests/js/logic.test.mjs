@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   initialDraft, choose, chooseOther, isReady, answerFor, isModified, groupByAgent, kindLabel, age,
   cliArgv, parseReply,
-} from "../../desktop/herdr-ask/logic.js";
+} from "../../mods/herdr-ask/logic.js";
 
 const opts = (...l) => l.map((label) => ({ label }));
 const single = { id: "a", type: "choice", options: opts("Postgres", "SQLite"), default: "SQLite" };

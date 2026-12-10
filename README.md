@@ -228,7 +228,7 @@ max_delivery_chars = 2000
   questions whose panes are gone are dropped, deliveries are retried and
   inboxes re-opened.
 
-- Desktop app: the mod (`desktop/herdr-ask/`) only draws. It runs
+- Desktop app: the mod (`mods/herdr-ask/`) only draws. It runs
   `herdr-ask gui list|submit|release` (the command line comes from `cli.json`,
   written by `install-desktop`), so both versions share one queue and one
   delivery engine. The pane stamps the inbox record every few seconds; a
@@ -242,7 +242,7 @@ node --test tests/js/logic.test.mjs
 ```
 
 The tests drive the real curses UI in a pseudo-terminal, and run the mod's
-answer logic (`desktop/herdr-ask/logic.js`) against `herdr-ask gui submit`
+answer logic (`mods/herdr-ask/logic.js`) against `herdr-ask gui submit`
 when `node` is installed. `main.js` type-checks against herdr-app's
 `api/released/*.d.ts` (`tsc --checkJs`, mapping the `herdr` module to
 `herdr.d.ts`).

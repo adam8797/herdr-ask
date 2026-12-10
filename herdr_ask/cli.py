@@ -292,7 +292,7 @@ def app_home() -> str:
 
 def cmd_install_desktop(args) -> int:
     import shutil
-    src = os.path.join(CHECKOUT, "desktop", "herdr-ask")
+    src = os.path.join(CHECKOUT, "mods", "herdr-ask")
     home = args.app_home or os.environ.get("HERDR_APP_HOME")
     if not home and compat.in_wsl():
         # The Windows app keeps its mods on the Windows side, and runs mod

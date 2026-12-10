@@ -248,7 +248,7 @@ def test_install_desktop_from_wsl_targets_the_windows_app(core, tmp_path):
 
 
 NODE = shutil.which("node")
-LOGIC = Path(ROOT, "desktop", "herdr-ask", "logic.js")
+LOGIC = Path(ROOT, "mods", "herdr-ask", "logic.js")
 
 
 @pytest.mark.skipif(not NODE, reason="node not installed")
