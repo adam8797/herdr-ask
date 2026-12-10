@@ -195,8 +195,9 @@ def test_refused_send_is_retried_later(core):
 
 def test_gone_agent_and_bad_answers(core):
     a = ask(core, "Pick", "-o", "x", "-o", "y")["ids"][0]
-    bad = core.gui("submit", "--space", "s1", "--answers", json.dumps([{"id": a, "answer": "z"}]), check=False)
-    assert "not one of the options" in bad["error"]
+    # "z" alone would be a valid "Other" answer; a blank one never is.
+    bad = core.gui("submit", "--space", "s1", "--answers", json.dumps([{"id": a, "answer": "  "}]), check=False)
+    assert "non-empty answer" in bad["error"]
     assert core.state()["questions"][a]["status"] == "pending"
     del core.world["terminals"]["t1"]
     core.save()

@@ -42,8 +42,8 @@ is drawn in `theme()` colors on `surface`, base text 13px in `foreground`.
        chosen, `hover` fill under the pointer): a 16px indicator, the label (medium
        when chosen) and an optional description in `dim` 12px. Single choice: a round
        indicator with an 8px `accent` dot centered in it. Multi-select: a square with
-       4px corners, `accent` fill and a 12px bold "✓" in `accent_foreground`. Choice
-       questions that allow it end with an "Other" row: the indicator, "Other" in
+       4px corners, `accent` fill and a 12px bold "✓" in `accent_foreground`. Every
+       choice question ends with an "Other" row: the indicator, "Other" in
        `muted`, and a 30px text field ("Your own answer").
      - Short answer: a 32px one-line field. Open answer: a text area that grows from
        3 to 12 lines. Both 7px corners, `input` border, placeholder "Type an answer".

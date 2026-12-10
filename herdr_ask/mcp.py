@@ -39,7 +39,7 @@ QUESTION_SCHEMA = {
             },
         },
         "multi_select": {"type": "boolean", "description": "Choice questions: allow several options."},
-        "allow_other": {"type": "boolean", "description": "Choice questions: let the user type their own answer."},
+        "allow_other": {"type": "boolean", "description": "Ignored: choice questions always let the user type their own answer."},
         "default": {
             "description": "Pre-filled answer the user can accept as-is: option label(s) for choice questions, text otherwise. Give one whenever you have a sensible guess.",
             "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}],

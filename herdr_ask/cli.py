@@ -351,7 +351,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="choice (with --option), short (one line) or open (multi-line); default: choice if options given, else short")
     a.add_argument("-o", "--option", action="append", help="an option for a choice question (repeat)")
     a.add_argument("--multi", action="store_true", help="allow several options to be selected")
-    a.add_argument("--other", action="store_true", help="let the user type their own answer to a choice question")
+    a.add_argument("--other", action="store_true", help=argparse.SUPPRESS)  # always on now; kept for old callers
     a.add_argument("-d", "--default", action="append", help="default answer, pre-filled for the user (repeat for multi)")
     a.add_argument("--header", help="short tag shown next to the question, e.g. 'Database'")
     a.add_argument("--details", help="extra context shown under the question")

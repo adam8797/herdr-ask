@@ -65,7 +65,9 @@ def normalize_question(raw, n: int) -> dict:
         raise SpecError(f"{where}: only choice questions take options")
 
     multi = bool(raw.get("multi", raw.get("multi_select", raw.get("multiSelect", False))))
-    allow_other = bool(raw.get("allow_other", raw.get("allowOther", False)))
+    # Every choice question offers "Other" with a free-text answer. allow_other
+    # is still accepted in specs (older agents send it) but no longer optional.
+    allow_other = True
 
     default = raw.get("default")
     if default in ("", []):
@@ -77,9 +79,7 @@ def normalize_question(raw, n: int) -> dict:
                 raise SpecError(f"{where}: default must be an option label or a list of labels")
             if len(values) > 1 and not multi:
                 raise SpecError(f"{where}: only multi-select questions take several defaults")
-            unknown = [v for v in values if v not in labels]
-            if unknown and not allow_other:
-                raise SpecError(f"{where}: default {unknown[0]!r} is not one of the options")
+            unknown = [v for v in values if v not in labels]  # pre-filled as "Other"
             if len(unknown) > 1:
                 raise SpecError(f"{where}: at most one default can be an 'other' answer")
             default = values if multi else values[0]

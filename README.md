@@ -9,8 +9,8 @@ to answer, the pane closes itself.
 
 ![The inbox pane](docs/inbox.png)
 
-- **Question types:** multiple choice (single or multi-select, optionally with
-  an "Other" free-text option), short answer (one line), open-ended (multi-line).
+- **Question types:** multiple choice (single or multi-select, always with an
+  "Other" free-text option), short answer (one line), open-ended (multi-line).
 - **Defaults:** agents can pre-fill an answer; accepting it is just Ctrl-S.
 - **Batch submit:** Ctrl-S sends every answered question at once, across agents.
 - **Non-blocking by default:** `--wait` (or `wait: true` over MCP) blocks when
@@ -131,7 +131,7 @@ know whom to answer.
 herdr-ask ask "Which database?" -o Postgres -o SQLite -d Postgres --header DB
 
 # Multi-select, allowing a custom answer
-herdr-ask ask "Which suites should I run?" -o unit -o integration -o e2e --multi --other -d unit
+herdr-ask ask "Which suites should I run?" -o unit -o integration -o e2e --multi -d unit
 
 # Short and open-ended
 herdr-ask ask "Service name?" -d billing-svc
@@ -155,8 +155,9 @@ herdr-ask cancel q_1a2b3c    # withdraw a question (or --all)
 
 Every command takes `--format json`. Spec fields per question: `question`
 (required), `type` (`choice` | `short` | `open`, inferred), `header`, `details`,
-`options` (strings or `{label, description}`), `multi`, `allow_other`,
-`default` (an option label, a list of labels for multi, or text). Up to 10
+`options` (strings or `{label, description}`), `multi`,
+`default` (an option label, a list of labels for multi, or text; a default
+that isn't an option pre-fills "Other"). Up to 10
 questions per call.
 
 The message an agent receives looks like:

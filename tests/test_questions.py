@@ -17,10 +17,12 @@ def test_infers_types():
 def test_defaults_validated():
     q = normalize_spec({"question": "DB?", "options": ["a", "b"], "default": "b"})[0]
     assert q["default"] == "b"
-    with pytest.raises(SpecError, match="not one of the options"):
-        normalize_spec({"question": "DB?", "options": ["a", "b"], "default": "c"})
-    q = normalize_spec({"question": "DB?", "options": ["a", "b"], "allow_other": True, "default": "c"})[0]
-    assert q["default"] == "c"
+    # Every choice question has "Other", so an unlisted default pre-fills it.
+    q = normalize_spec({"question": "DB?", "options": ["a", "b"], "default": "c"})[0]
+    assert q["default"] == "c" and q["allow_other"] is True
+    q = normalize_spec({"question": "DB?", "options": ["a", "b"], "allow_other": False})[0]
+    assert q["allow_other"] is True
+    assert normalize_spec({"question": "Name?"})[0]["allow_other"] is False
     q = normalize_spec({"question": "Langs?", "options": ["a", "b"], "multiSelect": True, "default": ["a", "b"]})[0]
     assert q["multi"] and q["default"] == ["a", "b"]
     with pytest.raises(SpecError, match="several defaults"):
