@@ -16,6 +16,7 @@ import {
 } from "./logic.js";
 
 const MOD = "herdr-ask";
+const SEND_KEYS = new Set(["ctrl-enter", "cmd-enter", "ctrl-s", "cmd-s"]);
 const CLOSE_DELAY = 1200; // ms the "sent" message shows before the pane closes
 const POLL = 5000;        // fallback refresh, and how the pane tells herdr-ask it's alive
 // Motion: drawn at the start values, then switched to the end values one tick
@@ -213,19 +214,25 @@ export default class Inbox extends View {
     const values = initialDraft(q);
     const d = { values, input: null, other: null };
     const changed = (fn) => (_e, cx) => { fn(); cx.notify(); };
+    // Text fields take Enter themselves, so the pane never sees Ctrl+Enter typed
+    // in one: they report it as a submit with `secondary` (Ctrl; Cmd on macOS).
+    const sendOnSecondary = (state) => state.on("submit", (e, cx) => { if (e?.secondary) this.submit(cx); });
     if (q.type === "short") {
       d.input = InputState.new({ value: values.text, placeholder: "Type an answer" });
       d.input.on("change", changed(() => { values.text = d.input.value(); values.declined = false; }));
+      sendOnSecondary(d.input);
     } else if (q.type === "open") {
       d.input = TextareaState.new({ value: values.text, placeholder: "Type an answer", rows: 3 });
       d.input.set_auto_grow(3, 12);
       d.input.on("change", changed(() => { values.text = d.input.value(); values.declined = false; }));
+      sendOnSecondary(d.input);
     } else if (q.allow_other) {
       d.other = InputState.new({ value: values.otherText, placeholder: "Your own answer" });
       d.other.on("change", changed(() => {
         values.otherText = d.other.value();
         if (values.otherText.trim() && !values.otherSelected) chooseOther(q, values, true);
       }));
+      sendOnSecondary(d.other);
     }
     return d;
   }
@@ -298,7 +305,9 @@ export default class Inbox extends View {
   }
 
   key(e, cx) {
-    if (e.keystroke === "cmd-enter" || e.keystroke === "cmd-s") {
+    // "cmd" is the platform key (Super on Linux and Windows), so Ctrl must be
+    // matched separately: Ctrl+Enter / Ctrl+S everywhere, Cmd too on macOS.
+    if (SEND_KEYS.has(e.keystroke)) {
       cx.stop_propagation();
       this.submit(cx);
     }

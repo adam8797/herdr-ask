@@ -154,8 +154,12 @@ With nothing open the list is replaced by a centered "No questions waiting." in
   those clipping wrappers, not in a flex `gap`, or the list snaps by that gap at the end.
 - `theme()` is typed `Record<string, string>`: cast it to `` Record<string, `#${string}`> ``
   for `tsc --checkJs`.
-- The platform key is spelled `cmd` in keystrokes everywhere (`cmd-enter`), so the
-  hint has to ask `window()?.platform` to say "Ctrl+↵".
+- `cmd` in a keystroke is the platform key: Command on macOS but Super on Linux and
+  Windows, so matching only `cmd-enter` makes Ctrl+Enter do nothing there. Match
+  `ctrl-enter` and `ctrl-s` too. And text fields take Enter themselves: Ctrl+Enter
+  typed in one arrives as the field's `submit` event with `secondary: true`, not as
+  a key event on the pane, so send from that event as well. The hint asks
+  `window()?.platform` to say "⌘↵" or "Ctrl+↵".
 - A pane opened by hand has no pane id in the store, so closing it means closing
   every `herdr-ask` mod pane in that space's tabs (`panes()` where `p.mod` matches).
 - Remote spaces (`machine` set) aren't supported: the queue lives on this computer.
